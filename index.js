@@ -78,6 +78,61 @@ app.post('/slack', async (req, res) => {
   }
 });
 
+// VAPI Flowise endpoint
+app.post('/ask-flowise', async (req, res) => {
+  try {
+    // 1. Extract toolCallId and the question argument from VAPI's request
+    const toolCall = req.body.message?.toolCallList?.[0];
+    const toolCallId = toolCall?.id;
+    const question = toolCall?.arguments?.question || '';
+
+    console.log(`📞 VAPI request - toolCallId: ${toolCallId}, question: ${question}`);
+
+    if (!question) {
+      return res.json({
+        results: [
+          {
+            toolCallId: toolCallId,
+            result: 'No question provided'
+          }
+        ]
+      });
+    }
+
+    // 2. Call Flowise
+    const flowiseRes = await fetch(FLOWISE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question })
+    });
+
+    const data = await flowiseRes.json();
+    const answer = data.text || data.answer || data.output || '';
+
+    console.log(`🤖 Flowise response: ${answer}`);
+
+    // 3. Return in VAPI's required format
+    res.json({
+      results: [
+        {
+          toolCallId: toolCallId,
+          result: answer
+        }
+      ]
+    });
+  } catch (err) {
+    console.error('❌ VAPI endpoint error:', err.message);
+    res.status(500).json({
+      results: [
+        {
+          toolCallId: req.body.message?.toolCallList?.[0]?.id,
+          result: 'An error occurred processing your request'
+        }
+      ]
+    });
+  }
+});
+
 // Health check
 app.get('/', (req, res) => {
   res.json({ status: 'Slack-Flowise Proxy is running 🚀' });
