@@ -1,0 +1,15 @@
+{
+  "name": "slack-flowise-proxy",
+  "version": "1.0.0",
+  "description": "Slack Events API proxy for Flowise chatflow",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

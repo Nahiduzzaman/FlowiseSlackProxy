@@ -1,0 +1,86 @@
+const express = require('express');
+const app = express();
+
+app.use(express.json());
+
+const FLOWISE_URL = process.env.FLOWISE_URL; // e.g. https://your-flowise.com/api/v1/prediction/<chatflow-id>
+const SLACK_BOT_TOKEN = process.env.SLACK_BOT_TOKEN; // xoxb-...
+const PORT = process.env.PORT || 3000;
+
+// Track processed event IDs to avoid duplicate replies
+const processedEvents = new Set();
+
+app.post('/slack', async (req, res) => {
+  const body = req.body;
+
+  // Step 1: Handle Slack URL verification challenge
+  if (body.type === 'url_verification') {
+    console.log('✅ Slack verification challenge received');
+    return res.json({ challenge: body.challenge });
+  }
+
+  // Step 2: Acknowledge Slack immediately (Slack requires response within 3 seconds)
+  res.sendStatus(200);
+
+  // Step 3: Process the message event
+  const event = body.event;
+  if (!event) return;
+
+  // Only handle actual messages (ignore bot messages, edits, etc.)
+  if (event.type !== 'message' && event.type !== 'app_mention') return;
+  if (event.bot_id) return; // Ignore messages from bots
+  if (event.subtype) return; // Ignore edited/deleted messages
+
+  // Deduplicate events
+  const eventId = body.event_id;
+  if (processedEvents.has(eventId)) return;
+  processedEvents.add(eventId);
+  setTimeout(() => processedEvents.delete(eventId), 60000); // Cleanup after 1 min
+
+  const userMessage = event.text?.replace(/<@[A-Z0-9]+>/g, '').trim(); // Remove @mentions
+  const channelId = event.channel;
+
+  if (!userMessage || !channelId) return;
+
+  console.log(`📨 Message from channel ${channelId}: ${userMessage}`);
+
+  try {
+    // Step 4: Send message to Flowise
+    const flowiseRes = await fetch(FLOWISE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: userMessage }),
+    });
+
+    const flowiseData = await flowiseRes.json();
+    const botReply = flowiseData.text || flowiseData.answer || JSON.stringify(flowiseData);
+
+    console.log(`🤖 Flowise reply: ${botReply}`);
+
+    // Step 5: Send reply back to Slack
+    await fetch('https://slack.com/api/chat.postMessage', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${SLACK_BOT_TOKEN}`,
+      },
+      body: JSON.stringify({
+        channel: channelId,
+        text: botReply,
+      }),
+    });
+
+    console.log(`✅ Reply sent to Slack channel ${channelId}`);
+  } catch (err) {
+    console.error('❌ Error:', err.message);
+  }
+});
+
+// Health check
+app.get('/', (req, res) => {
+  res.json({ status: 'Slack-Flowise Proxy is running 🚀' });
+});
+
+app.listen(PORT, () => {
+  console.log(`🚀 Server running on port ${PORT}`);
+});
