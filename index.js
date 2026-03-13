@@ -28,7 +28,9 @@ app.post('/slack', async (req, res) => {
 
   // Only handle actual messages (ignore bot messages, edits, etc.)
   if (event.type !== 'message' && event.type !== 'app_mention') return;
-  if (event.bot_id) return; // Ignore messages from bots
+  if (event.bot_id) return; // Ignore messages from bots (bot_id present)
+  if (event.app_id) return; // Ignore messages from apps (our own replies)
+  if (event.subtype === 'bot_message') return; // Ignore bot_message subtype
   if (event.subtype) return; // Ignore edited/deleted messages
 
   // Deduplicate events
