@@ -98,7 +98,7 @@ app.post('/ask-flowise', async (req, res) => {
     // 1. Extract toolCallId and the question argument from VAPI's request
     const toolCall = req.body.message?.toolCallList?.[0];
     const toolCallId = toolCall?.id;
-    const question = toolCall?.arguments?.question || '';
+    const question = toolCall?.function?.arguments?.question || '';
 
     console.log(`📞 VAPI request - toolCallId: ${toolCallId}, question: ${question}`);
 
